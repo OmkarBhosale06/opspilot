@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import type { FastifyInstance } from "fastify";
 import type { Config } from "../config/env.js";
 import type { KubernetesClient } from "../clients/kubernetes/client.js";
@@ -30,7 +31,7 @@ export type AppContext = {
 };
 
 export function registerControllers(app: FastifyInstance, ctx: AppContext) {
-  app.get("/api/health", async () => {
+  app.get("/api/health",async () => {
     return getHealthReport(
       ctx.config,
       ctx.k8s,
@@ -41,7 +42,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
     );
   });
 
-  app.get("/api/overview", async (_request, reply) => {
+  app.get("/api/overview", {preHandler:[app.authenticate]},async (_request, reply) => {
     try {
       return await getOverview(ctx.config, ctx.k8s);
     } catch (err) {
@@ -49,11 +50,11 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
     }
   });
 
-  app.get("/api/clusters", async () => {
+  app.get("/api/clusters", {preHandler:[app.authenticate]},async () => {
     return { items: ctx.k8s.listClusters(), count: 1 };
   });
 
-  app.get("/api/namespaces", async (_request, reply) => {
+  app.get("/api/namespaces", {preHandler:[app.authenticate]},async (_request, reply) => {
     try {
       const items = await ctx.k8s.listNamespaces();
       return { items, count: items.length };
@@ -63,7 +64,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
   });
 
   app.get<{ Querystring: { namespace?: string } }>(
-    "/api/pods",
+    "/api/pods",{preHandler:[app.authenticate]},
     async (request, reply) => {
       try {
         const namespace = namespaceFromQuery(request.query, ctx.config.NAMESPACE);
@@ -78,7 +79,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
   app.get<{
     Params: { name: string };
     Querystring: { namespace?: string };
-  }>("/api/pods/:name", async (request, reply) => {
+  }>("/api/pods/:name",{preHandler:[app.authenticate]}, async (request, reply) => {
     try {
       const namespace = namespaceFromQuery(request.query, ctx.config.NAMESPACE);
       return await ctx.k8s.getPod(request.params.name, namespace);
@@ -90,7 +91,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
   app.get<{
     Params: { name: string };
     Querystring: { namespace?: string; container?: string; tailLines?: string };
-  }>("/api/pods/:name/logs", async (request, reply) => {
+  }>("/api/pods/:name/logs", {preHandler:[app.authenticate]},async (request, reply) => {
     try {
       const namespace = namespaceFromQuery(request.query, ctx.config.NAMESPACE);
       const tailLines = request.query.tailLines
@@ -106,7 +107,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
   });
 
   app.get<{ Querystring: { namespace?: string } }>(
-    "/api/deployments",
+    "/api/deployments",{preHandler:[app.authenticate]},
     async (request, reply) => {
       try {
         const namespace = namespaceFromQuery(request.query, ctx.config.NAMESPACE);
@@ -121,7 +122,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
   app.get<{
     Params: { name: string };
     Querystring: { namespace?: string };
-  }>("/api/deployments/:name", async (request, reply) => {
+  }>("/api/deployments/:name",{preHandler:[app.authenticate]},async (request, reply) => {
     try {
       const namespace = namespaceFromQuery(request.query, ctx.config.NAMESPACE);
       return await ctx.k8s.getDeployment(request.params.name, namespace);
@@ -133,7 +134,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
   app.get<{
     Params: { name: string };
     Querystring: { namespace?: string };
-  }>("/api/deployments/:name/snapshots", async (request, reply) => {
+  }>("/api/deployments/:name/snapshots",{preHandler:[app.authenticate]}, async (request, reply) => {
     try {
       const namespace = namespaceFromQuery(request.query, ctx.config.NAMESPACE);
       const items = await ctx.k8s.listSnapshots(request.params.name, namespace);
@@ -149,7 +150,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
   });
 
   app.get<{ Querystring: { namespace?: string } }>(
-    "/api/services",
+    "/api/services",{preHandler:[app.authenticate]},
     async (request, reply) => {
       try {
         const namespace = namespaceFromQuery(request.query, ctx.config.NAMESPACE);
@@ -162,7 +163,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
   );
 
   app.get<{ Querystring: { namespace?: string } }>(
-    "/api/events",
+    "/api/events",{preHandler:[app.authenticate]},
     async (request, reply) => {
       try {
         const namespace = request.query.namespace?.trim();
@@ -190,14 +191,14 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
     note: z.string().optional(),
   });
 
-  app.get("/api/incidents", async () => {
+  app.get("/api/incidents",{preHandler:[app.authenticate]}, async () => {
     return {
       items: incidentStore.listSummaries(),
       count: incidentStore.list().length,
     };
   });
 
-  app.post("/api/incidents", async (request, reply) => {
+  app.post("/api/incidents",{preHandler:[app.authenticate]}, async (request, reply) => {
     const parsed = createIncidentBody.safeParse(request.body ?? {});
     if (!parsed.success) {
       return reply.status(400).send({
@@ -222,7 +223,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
   });
 
   app.post<{ Params: { id: string } }>(
-    "/api/incidents/:id/approve",
+    "/api/incidents/:id/approve",{preHandler:[app.authenticate]},
     async (request, reply) => {
       const parsed = approvalBody.safeParse(request.body ?? {});
       const actor = parsed.success
@@ -293,7 +294,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
   );
 
   app.post<{ Params: { id: string } }>(
-    "/api/incidents/:id/reject",
+    "/api/incidents/:id/reject",{preHandler:[app.authenticate]},
     async (request, reply) => {
       const parsed = approvalBody.safeParse(request.body ?? {});
       const actor = parsed.success
@@ -321,7 +322,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
   );
 
   app.get<{ Params: { id: string } }>(
-    "/api/incidents/:id",
+    "/api/incidents/:id",{preHandler:[app.authenticate]},
     async (request, reply) => {
       const incident = incidentStore.get(request.params.id);
       if (!incident) {
@@ -336,7 +337,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
   );
 
   app.get<{ Params: { id: string } }>(
-    "/api/incidents/:id/timeline",
+    "/api/incidents/:id/timeline",{preHandler:[app.authenticate]},
     async (request, reply) => {
       const incident = incidentStore.get(request.params.id);
       if (!incident) {
@@ -354,7 +355,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
   );
 
   app.get<{ Params: { id: string } }>(
-    "/api/incidents/:id/evidence",
+    "/api/incidents/:id/evidence",{preHandler:[app.authenticate]},
     async (request, reply) => {
       const incident = incidentStore.get(request.params.id);
       if (!incident) {
@@ -377,7 +378,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
   );
 
   app.get<{ Params: { id: string } }>(
-    "/api/incidents/:id/telemetry",
+    "/api/incidents/:id/telemetry",{preHandler:[app.authenticate]},
     async (request, reply) => {
       const telemetry = await ctx.observability.incidentTelemetry(
         request.params.id
@@ -392,16 +393,16 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
     }
   );
 
-  app.get("/api/observability/status", async () => {
+  app.get("/api/observability/status",{preHandler:[app.authenticate]}, async () => {
     return ctx.observability.status();
   });
 
-  app.get("/api/knowledge", async () => {
+  app.get("/api/knowledge",{preHandler:[app.authenticate]},async () => {
     return ctx.memory.overview();
   });
 
   app.get<{ Querystring: { service?: string } }>(
-    "/api/observability/overview",
+    "/api/observability/overview",{preHandler:[app.authenticate]},
     async (request) => {
       const service = request.query.service?.trim() || "checkout-api";
       return ctx.observability.overview(service);
@@ -409,7 +410,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
   );
 
   app.get<{ Querystring: { query: string } }>(
-    "/api/observability/metrics/query",
+    "/api/observability/metrics/query",{preHandler:[app.authenticate]},
     async (request, reply) => {
       const query = request.query.query?.trim();
       if (!query) {
@@ -433,7 +434,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
 
   app.get<{
     Querystring: { query: string; start?: string; end?: string; step?: string };
-  }>("/api/observability/metrics/range", async (request, reply) => {
+  }>("/api/observability/metrics/range",{preHandler:[app.authenticate]},async (request, reply) => {
     const query = request.query.query?.trim();
     if (!query) {
       return reply.status(400).send({
@@ -458,7 +459,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
     }
   });
 
-  app.get("/api/observability/alerts", async (_request, reply) => {
+  app.get("/api/observability/alerts",{preHandler:[app.authenticate]},async (_request, reply) => {
     try {
       const result = await ctx.prometheus.activeAlerts();
       return { live: true, result };
@@ -479,7 +480,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
       end?: string;
       limit?: string;
     };
-  }>("/api/observability/logs", async (request, reply) => {
+  }>("/api/observability/logs",{preHandler:[app.authenticate]},async (request, reply) => {
     const service = request.query.service?.trim() || "checkout-api";
     const query =
       request.query.query?.trim() ||
@@ -513,7 +514,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
   });
 
   app.get<{ Params: { id: string } }>(
-    "/api/incidents/:id/investigation",
+    "/api/incidents/:id/investigation",{preHandler:[app.authenticate]},
     async (request, reply) => {
       const incident = incidentStore.get(request.params.id);
       if (!incident) {
@@ -533,7 +534,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
     }
   );
 
-  app.get("/api/health/stream", async (request, reply) => {
+  app.get("/api/health/stream",{preHandler:[app.authenticate]}, async (request, reply) => {
     openSseStream(request, reply, ctx.bus, ctx.config, {
       filter: (e) =>
         e.type.startsWith("k8s.") ||
@@ -553,7 +554,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
     });
   });
 
-  app.get("/api/incidents/stream", async (request, reply) => {
+  app.get("/api/incidents/stream",{preHandler:[app.authenticate]}, async (request, reply) => {
     openSseStream(request, reply, ctx.bus, ctx.config, {
       filter: (e) =>
         Boolean(e.incidentId) ||
@@ -569,7 +570,7 @@ export function registerControllers(app: FastifyInstance, ctx: AppContext) {
     });
   });
 
-  app.get("/api/agent/stream", async (request, reply) => {
+  app.get("/api/agent/stream",{preHandler:[app.authenticate]},async (request, reply) => {
     openSseStream(request, reply, ctx.bus, ctx.config, {
       filter: (e) =>
         e.type.startsWith("agent.") ||

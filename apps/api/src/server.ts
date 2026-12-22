@@ -1,6 +1,8 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
+import fastifyAuth0 from "@auth0/auth0-fastify";
 import { type Config, loadConfig } from "./config/env.js";
+import jwtPlugin from "./services/plugins/jwt.js";
 import { KubernetesClient } from "./clients/kubernetes/client.js";
 import { PrometheusClient } from "./clients/prometheus/client.js";
 import { LokiClient } from "./clients/loki/client.js";
@@ -48,9 +50,32 @@ export async function buildServer(
       }
       cb(null, false);
     },
+    credentials: true,
     methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Accept", "Authorization"],
   });
+
+  const auth0Configured = Boolean(
+    config.AUTH0_DOMAIN &&
+      config.AUTH0_CLIENT_ID &&
+      config.AUTH0_CLIENT_SECRET &&
+      config.SESSION_SECRET
+  );
+
+  if (auth0Configured) {
+    await app.register(fastifyAuth0, {
+      domain: config.AUTH0_DOMAIN!,
+      clientId: config.AUTH0_CLIENT_ID!,
+      clientSecret: config.AUTH0_CLIENT_SECRET!,
+      appBaseUrl: config.APP_BASE_URL,
+      sessionSecret: config.SESSION_SECRET!,
+      mountRoutes: false,
+    });
+  } else if (config.NODE_ENV === "production") {
+    throw new Error("Missing required Auth0 configuration in production");
+  }
+
+  await app.register(jwtPlugin, { config });
 
   const flog = createFnLog(app.log);
   const k8sClient =

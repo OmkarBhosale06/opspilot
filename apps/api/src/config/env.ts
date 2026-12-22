@@ -22,6 +22,11 @@ const envSchema = z.object({
   LOG_LEVEL: z
     .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
     .optional(),
+  AUTH0_DOMAIN: z.string().optional(),
+  AUTH0_CLIENT_ID: z.string().optional(),
+  AUTH0_CLIENT_SECRET: z.string().optional(),
+  SESSION_SECRET: z.string().optional(),
+  APP_BASE_URL: z.string().default("http://localhost:3000")
 });
 
 export type Config = z.infer<typeof envSchema> & {
@@ -55,6 +60,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     VERIFY_POLL_MS: env.VERIFY_POLL_MS,
     ENABLE_AGENT_SIMULATOR: env.ENABLE_AGENT_SIMULATOR,
     LOG_LEVEL: env.LOG_LEVEL,
+    AUTH0_DOMAIN: env.AUTH0_DOMAIN,
+    AUTH0_CLIENT_ID: env.AUTH0_CLIENT_ID,
+    AUTH0_CLIENT_SECRET: env.AUTH0_CLIENT_SECRET,
+    SESSION_SECRET: env.SESSION_SECRET,
+    APP_BASE_URL: env.APP_BASE_URL
   });
   return {
     ...parsed,
